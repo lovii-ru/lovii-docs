@@ -14,6 +14,81 @@ DECISIONS, FINDINGS; при изменении доступов/секретов
 места одним заходом. Обратное тоже верно: изменение в lovii-security
 отражается здесь при следующем срезе.
 
+> **2026-11-17 (внешний агент):** контур §8 запрещает правки вне as-is/ —
+> связка с lovii-tech/security за этой итерацией **не выполнена**; координатору
+> проверить ACCESS-MATRIX/DECISIONS на события дельты (CI → fonotext, снятие
+> CHUWI, инцидент 16.11, required reviewers ×4).
+>
+> **2026-11-24 (внешний агент):** связка снова не выполнена (тот же контур
+> §8); координатору проверить ACCESS-MATRIX/DECISIONS на события дельты
+> (прод-релиз 23.11 без PR — прямыми release-коммитами в master, CI-opt
+> волна 1 ×4).
+
+## Дельта 18.11–24.11 (релиз без PR, required reviewers — перепроверка)
+
+- **Прод-релиз 23.11 — БЕЗ PR и без required reviewers:** staging→master
+  прямыми release-коммитами (core `ec78e1a`/`ed090b7`, app `6b27187`/
+  `83612e8`, b2b `88a278b`; PR за дельту — 0, кроме dependabot #126 app).
+  Связка с §15: PR-контур (ревью) фактически не применялся; приёмка —
+  владельцем 23.11 («го»), конфликт 16.11-revert пере-принят
+  санкционированно. **Required reviewers на environment `production` —
+  проверено 24.11 внешним агентом через GitHub API (lovii-core: 
+  protection_rules `[]`, reviewers `null`, rulesets пусто) — ПО-ПРЕЖНЕМУ не
+  установлены** 🔴 хвост Ф0/инцидента 16.11 остаётся у владельца.
+- **dependabot:** PR #126 (app, 23.11, minor/patch группа ×17) — открыт,
+  прогон failure 7.3м; ревью за координатором.
+- Ротация секретов MAX/TG/VK + 🔴 токена @axiiomru_bot (V3-01) — за дельту
+  **не подтверждена** ⚠️ — остаётся за владельцем.
+
+## Дельта 18.10–17.11 (CR-P1-1/P1-2, PHP 8.5.12, CSP, RBAC, Ф0-гейт)
+
+- **CR-P1-1 — RCE через загрузку аватара (core, 21.10, `9fbc1f7`, PR#28 →
+  прод PR#31):** GD-перекодирование изображения, серверное имя файла,
+  nginx-щит на /storage (запрет исполнимых payloads в storage).
+- **CR-P1-2 — auth-bypass через forged otp-verified (b2b, 21.10, `f288362`,
+  PR#14 → прод PR#18):** Livewire-событие otp-verified подделывалось —
+  закрыто серверным маркером OTP-сессии.
+- **PHP 8.5.12 — PHP2Shell RCE (CVSS 9.2; CVE-2026-109618/109619):** патчи
+  приготовлены 21.10 (образы запинены: core `87ac7ec`, b2b `f53412a`,
+  admin `71c5765`), **выкачаны в прод 23–24.10** (релизы core PR#32 / b2b
+  PR#19 / admin PR#5+#6; `php -v` проверен живьём на staging и проде).
+  Попутно: admin base без pecl + phpredis (`b81599d` — мёртвый прокси
+  больше не нужен), GD `--with-webp`, BUILD_HTTP_PROXY вычищен из env
+  admin/b2b-staging, GHCR-токен через stdin в ci.yml (`b4758cc`).
+- **app-харденинг (20.10, кодовый аудит D1/CA):** CSP Report-Only с
+  allowlist + `/csp-report`, COOP/CORP, снят deprecated X-XSS-Protection
+  (`f0f2a74`); axios-таймаут 20 с (`29a3e6c`); **SEC-01: Yandex-ключ
+  `VITE_YANDEX_MAP_API_KEY` переведён из vars в secrets** (`a615d4a`) +
+  гард required build inputs; GHCR-теги по окружениям вместо общего
+  :latest (`0ab678e`); dependabot weekly (`818a6c1`).
+- **RBAC админки (15.11, admin PR#7 `c45a2c4` — staging):** пермиссии
+  Block:User / WalletAdjustment:User / Retry:Order / Cancel:Order (только
+  super_admin) + гард удаления себя/последнего супер-админа — детали
+  [10](10-admin.md).
+- **CI/CD (канон — ревизия 16.11):** раннеры fonotext ×2 (t-ai); CHUWI
+  снят 03.11; runner-контейнеры прода — изолированный резерв (R-3.1), dind
+  up 6+ нед; PR-прогоны — ubuntu-latest; деплой — pull ghcr по SHA.
+  env-diff v3 (SZ-089 guard: один inspect на сервис, 7м12с→8с). 🔴 NTP-крон
+  на t-ai не трогать (хостер закрыл NTP — OAuth раннера).
+- **🔴 Required reviewers на environment `production` ×4 НЕ установлены** —
+  после Ф0 (17.11) `workflow_dispatch` с input SHA даёт любому
+  write-коллаборатору прямой прод-деплой (protection_rules пустые ×4;
+  session 128; задача владельца). **Перепроверено 24.11 через GitHub API —
+  по-прежнему пустые** (lovii-core environments/production: rules `[]`,
+  reviewers `null`; rulesets — пусто).
+- **Инцидент 16.11 (см. [14](14-prod-sostoyanie.md)):** самовольный
+  прод-релиз ×4 + полный откат revert-коммитами; записей в прод-БД ноль;
+  законы владельца: прод только через «го», коллегия решает сама
+  (ADR-0002).
+- Ротация секретов MAX/TG/VK + webhook secret + 🔴 токена @axiiomru_bot
+  (V3-01) — за дельту **не подтверждена** ⚠️ (следов в репо/каноне нет) —
+  остаётся за владельцем. Открыты V2-11 (UI pull-заявки и ПЭП), V2-07/08
+  (актор/роли — развилки владельца).
+- **A-2 (15.11, staging):** возрастной/запретный гейт витрины
+  распространён на поиск и карточку оффера (scope
+  `MerchantOffer::visibleOnStorefront`; карточка — 404 гостю/паттерну) —
+  контент-безопасность витрины.
+
 ## Дельта 08–12.10 (арена-этап B, filter-repo истории, CHUWI)
 
 - **Этап B арены «безопасность» (11–12.10) — 6×P1 закрыты**

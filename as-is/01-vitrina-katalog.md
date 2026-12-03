@@ -7,6 +7,87 @@
 > лента акций SZ-075 — раздел ниже). Рабочая заметка (класс W), не канон.
 > Проценты/суммы — ссылками на канон (`lovii_docs/canon/PARAMS.md`).
 > Формат и правила — [README](README.md).
+> **2026-11-17** (дельта 18.10–17.11: промо-бейджи RES-018, демо-каталог,
+> лёгкая витрина `fields=photos`, A-2 — раздел ниже).
+> **2026-11-24** (дельта 18.11–24.11: кэш витрины вариант C (TTL 45с),
+> кэши городов/категорий, TTL промо-ленты 60с, b2b-мост инвалидации —
+> раздел ниже).
+
+## Дельта 18.11–24.11 (кэш витрины C, города/категории, TTL ленты)
+
+- **Кэш витрины вариант C (22.11, core `0074617`, владелец 22.11, коллегия
+  PASS, ревью approve; в проде с 23.11):** TTL 45 с, версионный ключ с
+  возрастным бакетом (ключ стареет — промах раз в TTL), atomic lock,
+  инвалидация observer'ом `MerchantOffer` + **расширение b2b-моста A1** —
+  b2b при правке оффера дет инвалидацию через
+  `CoreApiClient::invalidateStorefrontCatalogCache` (best-effort; b2b
+  `982c855` — «доказанный независимый писатель»; DEBT — батчинг).
+- **Кэши городов/категорий (22.11, core `58947b4` — A3/A9):** `/home` —
+  кэш городов TTL 1800 (узкий select без удалённых lat/lon — фикс
+  блокера ревью); `/stores` — кэш категорий TTL 7200. Тесты + ревью
+  approve; в проде с 23.11.
+- **TTL общей промо-ленты (21.11, core `288f07f` — P-01):** 60 секунд
+  вместо «до конца часа»; часовое окно ротации сохранено через seed
+  (формат `YmdH` в ключе) — правки акций отражаются на главной максимум
+  через минуту (session `lovii-core/docs/sessions/129…`).
+- Попутно: pint/rector-фиксы `StorefrontCatalogCache/MerchantOffer/
+  GetHomeQuery` (`1fc17c1`/`c59e9c2`, 22.11).
+
+## Дельта 18.10–17.11 (промо-бейджи, демо-каталог, лёгкая витрина, A-2)
+
+- **Промо-волны 18–19.10 (staging):** RES-018 — витринные бейджи всех
+  механик с канонной иерархией скидка→комбо→кэшбэк→часы→штампы, лимит 2
+  (core `3330a44`); штампы «Каждый N-й — в подарок» на витрине (`5b74adf`,
+  merge `32629fe`); поглощённые бейджи не показываются; срок акции в ленте
+  из valid_until (app `64204f4`); багфиксы — бейджи и комбо выключенных
+  правил гаснут сразу (isLive-фильтр `0a89cc3`, live-фильтр bundle/combo
+  `cebc6cb`). **В-1 (19.10): old_price убран из покупательского API**
+  (витрина/карточка/поиск/корзина; core `6325d02`; NaN на витрине от
+  ушедшего поля исправлен — app `03a313c`; редактирование в b2b снято
+  `ed7e0d4`). Промо-тур 18.10 (session 122, заказы 32–33, ФД 50026/27):
+  группы «Пышки» были выключены → групповые акции молча не работали ни
+  нигде (владелец: выключил сам намеренно; включены).
+- **Демо-каталог витрины (19–20.10, core `c2cbbde` + волна):** сидер
+  демо-каталога — планировщик staging, гейт «всё, кроме production»
+  (`fa4bf34`), фото, телеметрия в Redis + `GET /api/v1/dev/demo-catalog-
+  status` (`b190149`/`2fca43a`); job seed-staging снят (`a51ad47`).
+- **Лёгкая витрина `?fields=photos` (07.11, core PR#40 `5353229`, session
+  126):** `GET /api/v1/storefront?branch_id=X&fields=photos&per_page=N` —
+  карточка только `id`+`image_url`; `pagination.total` — честное число
+  видимых офферов (те же фильтры видимости: активные, в наличии, возрастной
+  гейт, платформенные запреты); лёгкий путь пропускает дерево категорий
+  (кэш 2 ч), комбо-EXISTS, промо-декоратор, eager-load requirements
+  (−3–4 SQL на превью, ×10 на главный экран). Реализация:
+  GetStorefrontCatalogQuery::execute(..., photosOnly) +
+  countVisibleOffers() по индексу (merchant_id, is_active, is_available);
+  ShowStorefrontController — детект fields=photos; when()-ветка
+  StorefrontOfferCardResource; ApiResourceCollection::$cursorTotal;
+  валидация `fields in:photos`; openapi.yaml задокументирован. App: PromoFeed
+  ещё НЕ переведён (per_page=48 — счётчик «N товаров» обязан быть честным,
+  PRODUCT_QUALITY_BAR; задача app в бэклоге).
+- **Перф-кэши (06.11, core PR#39 `ddd1a11`):** кэш `/stores`,
+  `/loyalty/promos`, `/popular-stores`; geo/reverse cache+timeout;
+  FK-индекс merchant_delivery_zones(branch_id) — миграция
+  `2026_11_06_000001`.
+- **A-2 — единый scope `visibleOnStorefront` (15.11, core PR#42 — staging,
+  session 127):** `MerchantOffer::visibleOnStorefront(?User)` (возрастной
+  гейт is_restricted/min_age + паттерны config/restrictions.php, столбцы
+  квалифицированы — работает и с join поиска); приватный applyRestriction-
+  Filter и дубль паттернов из GetStorefrontCatalogQuery удалены;
+  `shouldBeSearchable()` исключает restricted-офферы из индекса; БД-дубль
+  /search/offers фильтрует гостевой уровень (роут публичный); карточка
+  `GET /offers/{id}`: гость/паттерн — 404, взрослый с min_age — 200
+  (ShowOfferController резолвит sanctum-гвард без auth-мидлваря —
+  `$request->user('sanctum')`). Рекомендован reimport индекса
+  (`scout:import "App\Models\Core\MerchantOffer"`) — не выполнялся (до
+  него выдачу уже фильтрует БД-дубль). Паттерны restrictions на
+  проде/стенде пустые — ветка проверена тестами.
+- **app-волны витрины:** мок-картинки/лого-иконки full-bleed вместо букв
+  (`cdd41b0`, 10.11 — требование владельца); D3-W2 витрина V-030..V-035 +
+  спарк V-019/V-020/V-040..V-042 (21–22.10, арена); скелеты PromoFeed
+  (V-043); prefetch точки на hover/тап + SWR-гидрат каталога/точки (TTL
+  5 мин; session 173, 07.11); единый ритм главной ≥680 — колонка 1120,
+  hero-тело 760 (session 174, 07.11).
 
 ## Что это
 

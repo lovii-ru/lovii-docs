@@ -7,6 +7,35 @@
 > **Актуализация 2026-09-29** (T-009, merge `ed3478b2`): пуши клиенту на
 > accepted/ready добавлены; `push:prune-dead` в планировщике (F-073) —
 > разделы «Поводы» и «Кандидаты» ниже переписаны.
+> **2026-11-17** (дельта 18.10–17.11: A-1 — очереди ботов, статус алертов —
+> раздел ниже).
+
+## Дельта 18.10–17.11 (очереди ботов, статус алертов)
+
+- **A-1 (15.11, core PR#42 `42da82b` — staging, session 127):** уведомления
+  мерчанта о заказе через боты MAX/Telegram — **очередные листенеры**
+  (`NotifyMerchantOnOrderPlacedViaMaxBot` /
+  `NotifyMerchantOnOrderPlacedViaTelegramBot` — `implements ShouldQueue`;
+  зависимости создаются внутри handle(), сериализуется только событие
+  OrderPlaced с Order — тот же путь, что у очередного push-листенера;
+  регистрация автодисковери не менялась, ListenerRegistrationTest 5/9).
+  Таймауты внешних HTTP: `MaxBotApiClient::sendMessageToUser` —
+  connectTimeout(2)/timeout(5); `TelegramBotApiClient::newRequest()` — те
+  же 2/5 с (long-poll getUpdates переопределяет — 10/longPoll+10). Тест
+  `NotifyMerchantOrderPlacedBotsTest` (Queue::fake + Http::fake).
+  Синхронный внешний HTTP в запросе покупателя закрыт; деплой — без
+  доп. шагов (очередь database/Horizon уже обслуживает).
+- **Оповещения мониторинга — без изменений:** заглушены с 15.10
+  (RES-017; Alertmanager silence + Kuma отвязаны); Prometheus-хаб стоял на
+  CHUWI — **станция снята с дежурства 03.11** (CI переехал на fonotext
+  t-ai); судьба хаба/алертов после снятия станции и MAX-нотифера
+  здоровья — ⚠️ непроверено (внешний агент не проверял; возврат
+  оповещений — решение владельца, restore по RES-017).
+- **Демо-телеметрия (19–20.10, core):** сид демо-каталога — статус в
+  Redis + `GET /api/v1/dev/demo-catalog-status` (наблюдение демо-контура,
+  не пользовательские уведомления).
+- `orders:remind-new` (каждую минуту), WebPush, партнёрские каналы — без
+  изменений за дельту.
 
 ## Что это
 

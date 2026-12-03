@@ -13,7 +13,94 @@
 > апруве — сразу счёт + карта). **2026-10-04** (аудит Super Z: мок-исполнение
 > выплат 30.09, П-8 доходы 30.09, карты — SZ-081 — отметки по тексту).
 > **2026-10-12** (дельта 08–12.10: B06 атомарное списание, гейт выплат —
-> новые параметры выплат; полный разбор финконтура — [12](12-finkontur-v-kode.md)).
+> новые параметры выплат; полный разбор финконтура — [12](12-finkontur-v-kode.md))
+> и **2026-11-17** (дельта 18.10–17.11: В-8 — состав оплат чека, Мультирасчёты
+> фаза 2 (deal-выплаты), честный статус оплаты в app — раздел ниже).
+> **2026-11-24** (дельта 18.11–24.11: баг №144 «100% баллами» закрыт —
+> zero-total гард до Init (core+app, прод 23.11); `bonus_spent` в списке
+> заказов + бейдж «Оплачено баллами» — раздел ниже).
+
+## Дельта 18.11–24.11 (баг №144 zero-total, «Оплачено баллами»)
+
+- **Баг №144 «100% баллами» — закрыт (23.11, core `709b115` + app `3ea9828`,
+  коллегия 3/3, C1–C5; в проде с релизом 23.11).** Симптом: заказ целиком
+  баллами → core шёл в эквайринг Init с Amount=0 → банк отказывал → app
+  показывал «Не получилось открыть оплату». Фикс core: `payment_enabled` =
+  `enabled && total>0` (+`amount_due` в контексте) — zero-total заказ не
+  идёт в эквайринг вовсе, гард `payment_not_required` **до** Init. Фикс app:
+  retry-путь не форсирует paymentEnabled; OrderView при
+  `payment_not_required` — тихий; `canPay = total>0` + бейдж «Оплачено
+  баллами» в карточке заказа.
+- **`bonus_spent` в списке заказов (21.11, core `31b4be3` — APP-P015 F-1/F-2
+  stage 1, session `lovii-core/docs/sessions/129-fix-orders-bonus-spent-promos-ttl.md`):**
+  `OrderListResource::bonus_spent` (поле в списке — база фронт-бейджа
+  «Оплачено баллами»); `OrderBadges::for` — на отменённом «Оплачено»
+  нейтральный Secondary, платёжный бейдж только при подтверждённом платеже.
+  В проде с 23.11.
+
+## Дельта 18.10–17.11 (В-8, Мультирасчёты фаза 2, статус оплаты)
+
+- **В-8 (19.10) — состав оплат чека:** paymentsSplit = electronic
+  (payment.amount) + provision (bonus_spent); провайдер не менялся (core
+  `b5208698` → staging, гейт 1809 🟢; живая проба заказа 34:
+  83150+30000=113150). Канон 19.10 (апрув владельца + юриста): чек на полную
+  стоимость; оплата = type 1 (деньги) + type 4 (списанные баллы, тег 1217);
+  100% баллами → одна строка type 4; начисление кэшбэка в чеке не отражается
+  (session `lovii-core/docs/sessions/123-v8-points-type4.md`).
+- **Мультирасчёты фаза 2 — deal-выплаты (03–04.11, staging; session
+  `lovii-core/docs/sessions/125-multisplit-phase2-deal-closure.md`, core
+  `5f30757`):** миграция `2026_11_03_000001_multisplit_deal_payouts.php`
+  (payouts.deal_id varchar; payments.deal_closed_at; частичные unique:
+  «1/счёт/день» WHERE deal_id IS NULL + `payouts_deal_unique`);
+  `TBankClient::closeSpDeal()` — v2/closeSpDeal, retry(0) (транспортный
+  ретрай Money-вызова запрещён); `PayoutExecutionService` deal-ветка Init —
+  DealId + PartnerId (shop_code снимка) + PaymentRecipientId, FinalPayout —
+  только ручной `meta.final_payout` (после markSent фиксирует
+  payments.deal_closed_at); fail-closed hold'ы: deal_routing_disabled /
+  deal_partner_shop_code_missing / deal_payment_recipient_missing /
+  deal_payment_recipient_too_long; `DealPayoutQueueService` +
+  `payouts:queue-deals` (dailyAt 09:10) — per-deal доля точки (share =
+  receipt − platform) по CONFIRMED-оплате с deal_id, заказ финален
+  (closable_order_statuses=['completed']) + окно возвратов
+  refund_window_hours=72; **гейт `deal_routing.enabled` — дефолт false**
+  (иначе мёртвые hold-строки с дебетом баланса — P1 ревью); `deals:close`
+  (hourly, advisory-lock `deals:close:run`, сторож max_term_days);
+  `PayoutBeneficiaryService::snapshotForPartner` несёт shop_code. Волна Б:
+  acqapi sm-register (mTLS НУЦ Минцифры — выпуск по CSR 054 через
+  Госуслуги + IP-WL — у владельца); ACQAPI_* env в staging (тестовый
+  контур). Канон письма банка 03.11: расщепление — инициатива площадки;
+  банк-комиссия из 100₽ площадки после закрытия сделки; FinalPayout/
+  closeSpDeal навсегда закрывают сделку → отложенное закрытие (решение
+  владельца 03.11); **nominal-accounts 403 блокером выплат НЕ является**
+  (гипотеза снята). Тесты MultisplitDealPayoutTest 16/16.
+- **I-5 (модель денег владельца 17.10, `d1cb572`):** реализация за дельту в
+  коде не найдена ⚠️ непроверено — остаётся карточкой; канон-слой:
+  FINANCIAL_CONTOUR §2.5 — платформа единственный гаситель баллов, деньги не
+  двигаются (hub `b242dd15`), база кэшбэка — только деньги (hub `5654cc8a`).
+  Хвост UX «оплачено баллами» в квитанции — частично в пакете T-031
+  (квитанция «Товары/Скидка/Баллы/Доставка/Итого», staging).
+- **Оплата в платформе — проверено по коду (18.11):** путь app ветвится по
+  `payment_enabled` из ответа ядра (config `payments.enabled`):
+  при false — «Оплата не нужна — сразу карточка заказа»
+  (CreateOrder.vue:333–338: заказ создан, оплата не предлагается — это и
+  есть «путь заканчивается созданием заказа»); при true —
+  `POST /payments/orders/{id}` (createOrderPayment) → `payment_url` → окно
+  банка (CreateOrder.vue:341–365; PWA/iOS — same-window, десктоп — новая
+  вкладка + PaymentResultView). На **проде контур включён с 04.10**
+  (`PAYMENTS_ENABLED=true`, канал bank-prod; 3 платежа 50 ₽ CONFIRMED —
+  модуль [14](14-prod-sostoyanie.md)); staging — внешний tbank-mock
+  (v0.9.1). Т.е. «оплата не подключена» верна только для сред с
+  `payments.enabled=false` (свежие дев-стенды) ⚠️ непроверено живьём — пробы
+  version.json/HTTP выполняет координатор.
+- **Перф кошелька (app, 06–07.11, session 173):** ProfileWallet — лента+месяц
+  вероятного счёта стартуют параллельно с `GET /balance/accounts` (−1 RTT
+  ~100–200 мс; угадывание: sessionStorage `loviWalletLastAccount`, иначе
+  личный балловый счёт; epoch-гвард CA-25 сохранён; пресеты ?account=/ ?tab=
+  отключают).
+- **Перф корзины (core, 07.11):** `GET /carts` больше не отдаёт
+  `min_order_amount_effective_rubles` /
+  `min_order_amount_shortfall_rubles` (CartResource.php:68–74) — копеечные
+  поля сохранены, контракт не сломан (app читает копейки).
 
 ## Дельта 08–12.10 (B06, гейт выплат)
 

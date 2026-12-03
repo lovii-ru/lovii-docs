@@ -71,6 +71,61 @@
 > **I-5** — модель денег владельца (карта+баллы → МСП полная сумма, платформа
 > 10%, фин.день; `d1cb572`) — реализация карточкой; хвост UX — строка
 > «оплачено баллами» в квитанции app.
+>
+> **Дельта 18.10–17.11 (внешний агент):** 19.10 — **В-8 ОТМЕНИЛ модель
+> 17.10**: состав оплат чека = type 1 (деньги) + type 4 (списанные баллы,
+> тег 1217), чек на полную стоимость, 100% баллами — одна строка type 4
+> (core `b5208698` → staging, гейт 1809 🟢). 03–04.11 — **Мультирасчёты
+> фаза 2** (deal-выплаты и закрытие сделок, core `5f30757` → staging; гейт
+> `deal_routing.enabled=false`; письмо банка 03.11: банк-комиссия из 100₽
+> площадки после закрытия сделки; **nominal-accounts 403 — НЕ блокер
+> выплат**, гипотеза снята). Стоп-краны без изменений. Раздел ниже.
+>
+> **Дельта 18.11–24.11 (внешний агент):** 23.11 — баг №144 «100% баллами»:
+> zero-total заказ (total=0) не идёт в эквайринг — `payment_enabled` =
+> `enabled && total>0`, гард `payment_not_required` **до** Init (core
+> `709b115`, коллегия 3/3; в проде с релизом 23.11; ранее — Init Amount=0
+> → отказ банка → «Не получилось открыть оплату»). Мультирасчёты фаза 2 —
+> уехали в прод вместе с релизом 23.11 (core master = staging), гейты
+> по-прежнему выключены (см. [14](14-prod-sostoyanie.md)). Стоп-краны без
+> изменений. Раздел ниже.
+
+## Дельта 18.10–17.11 (В-8, Мультирасчёты фаза 2)
+
+- **В-8 (19.10, staging):** paymentsSplit = electronic (payment.amount) +
+  provision (bonus_spent); провайдер не менялся (core `b5208698`, гейт 1809
+  🟢; живая проба заказа 34: 83150+30000=113150 — session
+  `lovii-core/docs/sessions/123-v8-points-type4.md`). Матрица 18.10
+  (session 121): 9 сценариев оплат, все confirmed (ФД 50008–50024); карта и
+  СБП в чеке не различаются; два чека на заказ (предоплата на confirmed,
+  полный расчёт на ready). P0 «чек-без-баллов» закрыт 05.11 (`c3140593`,
+  staging). Прод — контур по-прежнему выключен (`FISCALIZATION_ENABLED`
+  не задан).
+- **Мультирасчёты фаза 2 (03–04.11, `5f30757` → staging; session
+  `lovii-core/docs/sessions/125-multisplit-phase2-deal-closure.md`):**
+  миграция `2026_11_03_000001_multisplit_deal_payouts.php`
+  (payouts.deal_id, payments.deal_closed_at, частичные unique);
+  `TBankClient::closeSpDeal()` (v2/closeSpDeal, retry(0) — ретрай
+  Money-вызова запрещён); `PayoutExecutionService` deal-ветка Init
+  (DealId + PartnerId=shop_code + PaymentRecipientId; FinalPayout — только
+  ручной `meta.final_payout`, отложенное закрытие — решение владельца
+  03.11); fail-closed hold'ы deal_*; `payouts:queue-deals` (dailyAt 09:10)
+  — доля точки по CONFIRMED-оплате с deal_id + окно возвратов 72 ч;
+  `deals:close` (hourly, advisory-lock, сторож max_term_days); **гейт
+  `deal_routing.enabled` — дефолт false**. Волна Б: acqapi sm-register
+  (mTLS НУЦ — у владельца), ACQAPI_* в staging-env (тестовый контур).
+  Включение — после мок-обкатки сделочного контура tbank-mock (issue в
+  mock-services). Тесты MultisplitDealPayoutTest 16/16. Полная механика и
+  цитаты file:line — [04](04-bally-koshelek-platezhi.md).
+- **I-5:** реализация за дельту в коде не найдена ⚠️ непроверено —
+  карточка; канон-слой — FINANCIAL_CONTOUR §2.5 (hub `b242dd15`), база
+  кэшбэка — только деньги (hub `5654cc8a`).
+- **Кошелёк/переводы:** логика без изменений; перф app (ProfileWallet —
+  параллельный старт ленты+месяца, C2-09, session 173) — только
+  клиентская сторона.
+- env-diff v3 (17.11): SZ-089 guard — один docker inspect на сервис
+  (7м12с → 8,0 с) — ускорение CI-деплоя (гейт деплоя, не финконтур;
+  session 128).
 
 ## Чеки 54-ФЗ и гейт выплат (дельта 08–12.10)
 

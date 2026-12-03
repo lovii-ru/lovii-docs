@@ -8,6 +8,38 @@
 > как положено» закрыт полностью, APP-1…9, раздел «Заказы → Чеки»,
 > самостоятельная верификация — раздел ниже). Рабочая заметка (класс W), не
 > канон. Формат — [README](README.md).
+> **2026-11-17** (дельта 18.10–17.11: tbank_shop_code, RU-locale/доска,
+> маска телефона — раздел ниже).
+
+## Дельта 18.10–17.11 (tbank_shop_code, RU-locale, маска телефона)
+
+- **tbank_shop_code — карточка получателя выплат (04.11, Мультирасчёты
+  фаза 2, `066245a` → staging):** миграция
+  `2026_11_03_000001_add_tbank_shop_code_to_partner_payout_accounts.php`;
+  заполняется волной Б после регистрации точки в acqapi (sm-register,
+  mTLS НУЦ — у владельца: Госуслуги CSR 054 + IP-WL). Core-side:
+  `PayoutBeneficiaryService::snapshotForPartner` несёт shop_code в снимке
+  выплат (session
+  `lovii-core/docs/sessions/125-multisplit-phase2-deal-closure.md`).
+  На проде — пустая колонка (аддитивный след инцидента 16.11, записей ноль).
+- **Русский язык/даты/суммы + доска заказов (10.11, `e4cc2be`, PR#20 —
+  staging):** визуальный QA 10.11 (продолжение —
+  HANDOFF-2026-11-10-visual-qa-fixes); попутно `789d19f` — название филиала
+  через getStateUsing (пустая строка в name обходила formatStateUsing).
+- **Маска телефона (10.11, решение владельца; session
+  `lovii-b2b/docs/sessions/035-phone-mask-cancelled-failed.md`):**
+  `OrderResource::maskPhone` — «+*** *** ** XX» у Cancelled и Failed
+  **бессрочно** (раньше полный телефон был открыт у всех не-Completed
+  бессрочно); Completed — 7 дней как было; активно исполняющиеся статусы —
+  полный телефон. Гейт b2b: unit 588 passed.
+- **Чистка staging-БД (10.11, одобрена владельцем):** 103 записи
+  `order_submissions` submitted → failed («QA cleanup 2026-11-10»); ветка 1:
+  name='' → «Белы Куна, 4к1» (данные + код-фикс `789d19f`); 7 заказов
+  total=0 — оставлены (терминальные/безвредные, FK-цепочки).
+- **CI-гигиена (15.11, `ce2abc1`, PR#22):** deprecated withSetProviders()
+  убран из rector.php.
+- **Прод:** кабинет b2b — доконтрольное состояние инцидента 16.11 (последний
+  релиз — PHP 8.5.12, PR#19, 24.10); всё выше — staging, ждёт «го».
 
 ## Дельта 08–12.10 (план «b2b заработает», APP-1…9, чеки)
 

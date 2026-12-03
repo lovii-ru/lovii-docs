@@ -9,6 +9,34 @@
 > Фискальные чеки» + кнопка «Повторить», B05 page-shield — раздел ниже).
 > Рабочая заметка (класс W), не канон.
 > Формат — [README](README.md).
+> **2026-11-17** (дельта 18.10–17.11: RBAC demo-safety — раздел ниже).
+
+## Дельта 18.10–17.11 (RBAC demo-safety, гард админов)
+
+- **RBAC действий профиля/заказа + гард удаления админов (15.11,
+  преддемо-фикс-волна E, PR#7 `c45a2c4` — staging; session
+  `lovii-admin/docs/sessions/035-demo-safety-rbac.md`):** E-A1/E-A2 —
+  blockUser/unblockUser/loyaltyAdjustment (ViewUser) и
+  retrySubmission/cancelOrder (OrderActions) были доступны любой роли с
+  View:* (без authorize/проверки); теперь видимость по can + authorize() +
+  abort_unless(403) в теле действия; loyaltyAdjustment —
+  requiresConfirmation + явный текст диалога (ru/en); blockUser/unblockUser —
+  тексты modalDescription. Новые пермиссии **Block:User /
+  WalletAdjustment:User / Retry:Order / Cancel:Order** — миграция
+  `2026_11_15_090000_create_demo_safety_action_permissions.php`
+  (insertOrIgnore, идемпотентно; выдача по эталону волны B — только
+  super_admin явно, остальным ролям выдаёт владелец через Shield → Роли).
+  E-A3: DeleteBulkAction в реестре админов — гард удаления **себя** и
+  **последнего активного super_admin** (в т.ч. массовое выделение всех
+  супер-админов разом) — Notification+Halt. Тесты DemoSafetyRbacTest — 12
+  сценариев (локально не гонялись — CI PR). Радиус: ViewUser.php,
+  OrderActions.php, UsersTable.php, миграция прав, lang/ru+en, тест;
+  политики ресурсов не менялись (поддержка/операции видят реестры без
+  кнопок до выдачи прав).
+- **Прод:** админка — доконтрольное состояние инцидента 16.11 (последний
+  релиз — PHP 8.5.12, PR#5+PR#6, 24.10); RBAC — staging. В проде с 13.10
+  остаются: UI «Манифесты выплат», 5 Shield-политик финресурсов
+  deny-by-default, реестр «Финансы → Фискальные чеки» + «Повторить».
 
 ## Дельта 08–12.10 (фискальные чеки, B05)
 

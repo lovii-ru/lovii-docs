@@ -8,6 +8,32 @@
 > Полный разбор всех 107 таблиц с колонками и числами
 > строк: `lovii_docs/artifacts/db-schema-analysis.md` (обновлять при волнах
 > миграций). Этот док — навигационная выжимка. Формат — [README](README.md).
+> **2026-11-17** (дельта 18.10–17.11 — см. ниже).
+
+## Прибавилось 18.10–17.11
+
+- **core `2026_11_03_000001_multisplit_deal_payouts.php`** (Мультирасчёты
+  фаза 2, session 125): `payouts.deal_id` (varchar), `payments.deal_closed_at`;
+  частичные unique-индексы — прежняя батчевая уникальность «1/счёт/день»
+  стала частичной (WHERE deal_id IS NULL, имя сохранено — ловушка гонки в
+  PayoutService работает) + новый `payouts_deal_unique`. ⚠️ Грабля миграции:
+  прежний индекс был CONSTRAINT — `DROP INDEX` падает (2BP01), пересборка
+  через `DROP CONSTRAINT` + `CREATE UNIQUE INDEX`.
+- **core `2026_11_06_000001_add_branch_id_index_to_merchant_delivery_zones.php`**
+  (перф PR#39): FK-индекс зон доставки.
+- **b2b `2026_11_03_000001_add_tbank_shop_code_to_partner_payout_accounts.php`:**
+  `tbank_shop_code` — реквизит точки для Мультирасчётов (волна Б, заполняется
+  после acqapi sm-register).
+- **admin `2026_11_15_090000_create_demo_safety_action_permissions.php`**
+  (RBAC demo-safety): пермиссии Block:User / WalletAdjustment:User /
+  Retry:Order / Cancel:Order (insertOrIgnore — идемпотентно).
+- **Прод-БД (инцидент 16.11):** записей — ноль; аддитивные **пустые**
+  структуры от короткого пребывания несанкционированного релиза на проде —
+  перечисленные миграции core (03.11/06.11), tbank_shop_code (b2b),
+  demo_safety_action_permissions (admin). Миграции при откате не
+  откатывались (канон CI_RUNNERS_SELFHOSTED §5: аддитивные — безопасны).
+- Свежего снимка `db-schema-analysis.md` за дельту нет — обновить при
+  следующей волне (как после 12.10).
 
 ## Прибавилось 08–12.10
 
